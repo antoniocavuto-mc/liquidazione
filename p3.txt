@@ -1,0 +1,112 @@
+  const tot=sum(c=>c.bal),totT=sum(c=>c.balT),totR=sum(c=>c.balR),net=sum(c=>c.bal-c.principal*c.aliq),netT=sum(c=>c.balT-(c.principal+c.pExt)*c.aliqT),netR=sum(c=>c.balR-(c.principal+c.pExtR)*c.aliqR);
+  // serie annuale
+  const ys={},z=()=>({b:0,t:0,r:0});
+  out.forEach(c=>{c.years.forEach(y=>{(ys[y.y]??=z());ys[y.y].b+=y.end;ys[y.y].t+=y.endT;ys[y.y].r+=y.endR});
+    if(c.stato==='non pagato')for(let y=c.endY+1;y<=curY;y++){(ys[y]??=z());ys[y].b+=c.bal;ys[y].t+=c.balT;ys[y].r+=c.balR}});
+  // l'anno del passaggio è già nel conto del datore successivo
+  out.forEach(c=>{if(c.stato==='trasferito'){const y=c.years.at(-1);if(y){ys[y.y].b-=y.end;ys[y.y].t-=y.endT;ys[y.y].r-=y.endR}}});
+  const gapC=out.reduce((a,c)=>a+c.gapC,0),gapCOld=out.reduce((a,c)=>a+c.gapCOld,0),nonPag=out.reduce((a,c)=>a+c.nonPag,0),fbTot=out.reduce((a,c)=>a+c.fbTot,0);
+  return{list:out,tot,totT,totR,net,netT,netR,ys,gapC,gapCOld,nonPag,fbTot};
+}
+
+function ageAt(d){if(!P.nascita)return null;return (d-new Date(P.nascita+'T12:00'))/315576e5}
+function coef(age){const a=Math.min(71,Math.max(57,age)),f=Math.floor(a),c=Math.min(71,f+1);return COEF[f]+(COEF[c]-COEF[f])*(a-f)}
+const addY=(d,y)=>new Date(d.getTime()+y*315576e5);
+const dl=d=>d.toLocaleDateString('it-IT',{month:'long',year:'numeric'});
+const fy=n=>n.toFixed(1).replace('.',',');
+
+function pens(real){
+  const A=annual(null,real);if(!P.nascita)return{need:'nascita',A};
+  const by=num(P.baseMontAnno);const r=(+P.rivMont||0)/100,g=(+P.crescita||0)/100;
+  let M=num(P.baseMont)??0;
+  if(by&&M)M*=Math.pow(1+r,Math.max(0,curY-1-by));
+  const after=S.filter(s=>!by||+s.mese.slice(0,4)>by);
+  M+=after.reduce((a,s)=>a+(real?teor(s).t:imp(s))*.33,0);
+  const ms=new Set(after.filter(s=>s.tipo==='ordinaria').map(s=>s.mese)).size;
+  let anni=num(P.baseAnni),anniSrc='profilo';
+  if(anni==null){anni=ms/12;anniSrc='solo buste caricate'}else anni+=ms/12;
+  const eta=+P.etaPens||67.25,pd=addY(new Date(P.nascita+'T12:00'),eta);
+  const t=Math.max(0,(pd-now)/315576e5);
+  let Mf=M,sal=A??0;
+  for(let k=0;k<t;k++){const f=Math.min(1,t-k);Mf=Mf*Math.pow(1+r,f)+sal*.33*f;sal*=Math.pow(1+g,f)}
+  const ann=Mf*coef(eta)/100,anniF=anni+t;
+  const vecchiaia=pd.getFullYear()>=2028?67.25:67+1/12;
+  const antNeed=(P.sesso==='F'?42:43)+1/12;
+  const antDate=addY(now,Math.max(0,antNeed-anni)+0.25);
+  return{A,M,Mf,ann,mens:ann/13,sal,anni,anniSrc,anniF,eta,pd,t,repl:sal?ann/sal:null,vecchiaia,antNeed,antDate,c:coef(eta),noBase:num(P.baseMont)==null};
+}
+
+function bonusLocal(){
+  const R=annual('fisc');if(R==null)return[];
+  const voci=S.flatMap(s=>(s.voci_bonus||[]).map(v=>String(v.descrizione||'').toLowerCase()));
+  const has=re=>voci.some(v=>re.test(v));
+  const out=[],add=(n,st,d)=>out.push({n,st,d});
+  const r=Math.round(R/500)*500;
+  if(R<=20000){const p=R<=8500?7.1:R<=15000?5.3:4.8;add('Taglio del cuneo fiscale (somma esente)',has(/cuneo|esente|esenzione/)?'presente':'probabile',`Con circa ${eur(r)} di reddito ti spetta una somma esente pari al ${pct(p)} della retribuzione, circa ${eur(R*p/100)} l'anno, versata in busta.`)}
+  else if(R<=40000){const v=R<=32000?1000:1000*(40000-R)/8000;add('Taglio del cuneo fiscale (ulteriore detrazione)',has(/cuneo|ulterior/)?'presente':'probabile',`Con circa ${eur(r)} di reddito ti spetta un'ulteriore detrazione di circa ${eur(v)} l'anno, applicata in busta.`)}
+  else add('Taglio del cuneo fiscale','no','Sopra i 40.000 € di reddito non spetta.');
+  if(R<=15000)add('Trattamento integrativo (ex bonus Renzi)',has(/integrativ|renzi/)?'presente':'probabile','Fino a 1.200 € l\'anno (100 € al mese) se l\'IRPEF lorda supera le detrazioni da lavoro.');
+  else if(R<=28000)add('Trattamento integrativo (ex bonus Renzi)',has(/integrativ|renzi/)?'presente':'possibile','Tra 15.000 e 28.000 € spetta solo se le detrazioni (figli, mutuo, spese) superano l\'imposta lorda: chiedi all\'ufficio paghe o verifica col 730.');
+  else add('Trattamento integrativo','no','Sopra i 28.000 € di reddito non spetta.');
+  if(R<=33000)add('Aumenti da rinnovo contrattuale tassati al 5%',has(/rinnov|5%|sostitutiv/)?'presente':'possibile','Se il tuo contratto (CCNL) è stato rinnovato nel 2024–2026, la parte di aumento è tassata al 5% invece che con l\'IRPEF.');
+  add('Premi di produttività all\'1%',has(/premi|produttiv|risultato/)?'presente':'possibile','Nel 2026 e 2027 i premi previsti da un accordo aziendale o territoriale sono tassati all\'1%. Chiedi se la tua azienda ne ha uno.');
+  if(+P.figli>0)add('Assegno unico per i figli','possibile','Non arriva in busta: si chiede all\'INPS, l\'importo dipende dall\'ISEE.');
+  if(P.sesso==='F'&&+P.figli>=2)add('Bonus mamme lavoratrici',has(/mamm|madri/)?'presente':'possibile','Per le lavoratrici con due o più figli, entro i limiti di reddito e di età dei figli. Verifica i requisiti aggiornati.');
+  return out;
+}
+
+/* ---------- rendering ---------- */
+const fmtEta=e=>{const y=Math.floor(e),m=Math.round((e-y)*12);return y+' anni'+(m?' e '+m+(m===1?' mese':' mesi'):'')};
+function render(){
+  const T=tfrAll(),N=pens(false),B=bonusLocal(),L=sorted(),has=L.length>0;
+  $('hTfr').textContent=has?eur(T.tot):'—';
+  $('hTeo').textContent=has?eur(T.totT):'—';
+  $('hReal').textContent=has?eur(T.totR):'—';
+  $('hNet').textContent=has?eur(T.net):'—';
+  const yrs=Object.keys(T.ys).map(Number).sort().slice(-8),mx=Math.max(1,...yrs.map(y=>T.ys[y].t));
+  $('bars').innerHTML=yrs.length?yrs.map(y=>`<div class="g" title="${y}: ${esc(eur(T.ys[y].b))} da busta, ${esc(eur(T.ys[y].t))} col lavoro reale"><i style="height:${(T.ys[y].b/mx*100).toFixed(1)}%"></i><i class="t" style="height:${(T.ys[y].t/mx*100).toFixed(1)}%"></i></div>`).join(''):'<p class="muted" style="align-self:center;margin:auto">Il grafico si riempie con le buste paga.</p>';
+  $('bx').innerHTML=yrs.map(y=>`<span>${y}${y===curY?'*':''}</span>`).join('');
+  if(N.need)$('hPens').textContent='—',$('hPens2').textContent='Aggiungi la data di nascita nel profilo.';
+  else if(!N.A)$('hPens').textContent='—',$('hPens2').textContent='Carica almeno una busta paga.';
+  else{const NR=pens(true);$('hPens').textContent=eur(N.mens);$('hPens2').textContent=`Uscita a ${fmtEta(N.eta)}, ${dl(N.pd)}${NR.mens-N.mens>5?` · ${eur(NR.mens)} se ti versassero tutti i contributi`:''}${N.noBase?' · senza estratto INPS è sottostimata':''}`}
+  const todo=B.filter(b=>b.st==='probabile'||b.st==='possibile');
+  $('hBon').textContent=B.length?String(todo.length):'—';
+  $('hBon2').textContent=B.length?(todo.length?todo.slice(0,2).map(b=>b.n.split(' (')[0]).join(', ')+(todo.length>2?'…':''):'Nessuno da segnalare'):'Dopo la prima busta paga.';
+  $('bCount').textContent=has?`${L.length} cedolini, da ${ml(L[0].mese)} a ${ml(L.at(-1).mese)}, divisi per azienda e anno.${demo?' Dati di esempio, non salvati.':''}`:'Nessuna busta paga ancora. Caricale dall\'inizio della pagina.';
+  $('bTable').innerHTML=has?bustePerAzienda(T):'';
+  renderSpetta(T);renderTfr(T);renderPens(N);renderBonus(B);renderRapForm(T);
+}
+
+function renderSpetta(T){
+  if(!S.length){$('sTitle').textContent='Cosa ti spetta';$('sBody').innerHTML='';return}
+  const NB=pens(false),NR=pens(true),dPens=!NB.need&&NB.A?NR.mens-NB.mens:null;
+  const d=T.totT-T.tot;
+  $('sTitle').textContent=d>1?`Di TFR ti spetterebbero ${eur(d)} in più di quanto risulta in busta`:'Cosa ti spetta';
+  $('sSub').textContent='Il TFR si chiede alla fine del rapporto di lavoro. Qui vedi tre conti: quello delle buste paga, quello su quanto hai preso davvero (busta più soldi a parte) e quello che avresti con uno stipendio full-time regolare.';
+  const card=(t,v,dd)=>`<div class="panel"><p class="lbl">${t}</p><b class="v">${v}</b><p class="muted">${dd}</p></div>`;
+  const pend=T.list.filter(c=>c.stato==='non pagato');
+  let h=`<div class="split">`+
+   card('TFR secondo le buste paga',eur(T.tot),`Lordo, circa ${eur(T.net)} netti. È quello che l'azienda ha registrato.${pend.length?` Di cui ${eur(pend.reduce((a,c)=>a+c.bal,0))} da rapporti chiusi e mai pagati.`:''}`)+
+   card('TFR su quanto hai preso davvero',eur(T.totR),`Circa ${eur(T.netR)} netti. Conta anche i soldi dati a parte: l'integrazione fino a ${eur(num(P.fb1Imp))} nel part-time e i ${eur(num(P.fb2Imp))} al mese da full-time. Sono ${eur(T.fbTot)} netti in tutto.`)+
+   card('TFR con stipendio full-time regolare',eur(T.totT),`Circa ${eur(T.netT)} netti. Nei mesi di part-time sulla carta considera lo stipendio da tempo pieno, e mette i ${eur(num(P.fb2Imp))} anche in tredicesima e quattordicesima, come se fossero in busta.`)+
+   (dPens!=null&&dPens>1?card('Per la pensione',eur(NB.mens)+' al mese',`Con i soli contributi in busta. Se anche la parte a parte fosse dichiarata, arriveresti a circa ${eur(NR.mens)}.`):'')+
+   `</div>`;
+  const tr=T.list.filter(c=>c.stato==='trasferito');
+  const cur=T.list.find(c=>c.stato==='in corso');
+  h+=`<div class="bi" style="margin-top:14px"><b>Come funziona nel tuo caso</b><ul style="margin:8px 0;padding-left:20px">
+   ${tr.map(c=>`<li>Il TFR di <b>${esc(c.nome)}</b> fino a ${esc(ml(c.fine))} è passato al datore successivo: lo conto lì, non va pagato al cambio.</li>`).join('')}
+   ${cur?`<li>Tutto il TFR ti spetta quando finirà il rapporto con <b>${esc(cur.nome)}</b>. Da quel momento hai 5 anni per chiederlo.</li>`:''}
+   ${pend.map(c=>`<li><b>${esc(c.nome)}</b>: rapporto chiuso a ${esc(ml(c.fine))} senza pagare il TFR. Hai tempo fino a circa ${dl(new Date(+c.fine.slice(0,4)+5,+c.fine.slice(5,7)-1,1))}.</li>`).join('')}
+   <li>La parte calcolata sui soldi dati a parte non risulta da nessun documento: per chiederla servirebbe un accordo con il datore, oppure le prove dei pagamenti.</li></ul></div>`;
+  $('sBody').innerHTML=h;
+}
+
+function renderTfr(T){
+  if(!S.length){$('tTitle').textContent='La tua liquidazione';$('tSub').textContent='Carica le buste paga: ogni datore di lavoro avrà il suo conto.';$('tBody').innerHTML='';return}
+  $('tTitle').textContent=`Ti spettano ${eur(T.tot)} lordi di TFR da busta, ${eur(T.totR)} su quanto hai preso davvero`;
+  $('tSub').textContent='Un conto per ogni datore. Se un rapporto è chiuso e il TFR non è stato pagato, resta un credito che puoi chiedere.';
+  const lab={'in corso':['in corso',''],'non pagato':['chiuso · TFR non pagato','w'],'pagato':['chiuso · pagato','ok'],'trasferito':['TFR passato al datore successivo','no']};
+  $('tBody').innerHTML=T.list.map(c=>`<div class="panel" style="margin-top:16px">
+   <h3>${esc(c.nome)} <span class="tag ${lab[c.stato][1]}">${lab[c.stato][0]}</span></h3>
+   <p class="muted">Da ${esc(ml(c.first))} ${c.closed?'a '+esc(ml(c.fine)):'a oggi'} · ${c.list.length} cedolini · punto di partenza: ${esc(c.src)}</p>
+   <div class="kv"><span>Da busta <b>${eur(c.bal)}</b></span><span>Su quanto hai preso <b>${eur(c.balR)}</b></span><span>Full-time regolare <b>${eur(c.balT)}</b></span><span>Aliquota stimata ${pct(c.aliq*100)}</span></div>
