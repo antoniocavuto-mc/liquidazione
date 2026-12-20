@@ -1,0 +1,107 @@
+  if(/trattamento\s*integrativo/i.test(T))b.voci_bonus.push({descrizione:'Trattamento integrativo',importo:null});
+  b.lettura_automatica=true;
+  return b;
+}
+let tess=null;
+const loadScript=src=>new Promise((ok,ko)=>{const s=document.createElement('script');s.src=src;s.onload=ok;s.onerror=()=>ko(new Error('non riesco a scaricare il lettore: controlla la connessione'));document.head.appendChild(s)});
+async function ocr(canvas,label){
+  if(!window.Tesseract)await loadScript('https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js');
+  tess??=await Tesseract.createWorker('ita',1,{logger:m=>{if(m.status==='recognizing text')msg(`${label}: leggo il testo… ${Math.round(m.progress*100)}%`);else if(/load|init/i.test(m.status))msg('Preparo il lettore (solo la prima volta, qualche secondo)…')}});
+  return (await tess.recognize(canvas)).data.text;
+}
+async function readFile(f,onFound){
+  if(/\.json$/i.test(f.name)||f.type==='application/json'){const j=JSON.parse(await f.text());await onFound({buste:Array.isArray(j)?j:j.buste||[]});return}
+  const isPdf=f.type==='application/pdf'||/\.pdf$/i.test(f.name);
+  if(!isPdf&&!f.type.startsWith('image/'))throw new Error('formato non supportato: usa PDF, foto o il file .json che ti prepara Claude');
+  if(!isPdf){const bm=await createImageBitmap(f);const c=document.createElement('canvas');c.width=bm.width;c.height=bm.height;c.getContext('2d').drawImage(bm,0,0);const b=parsePage(await ocr(c,f.name));await onFound({buste:b?[b]:[]});return}
+  const lib=await pdfLib();const pdf=await lib.getDocument({data:await f.arrayBuffer()}).promise;const np=pdf.numPages;
+  const pk='pdf:'+f.name+':'+f.size+':'+np;let from=prog.get(pk)||1;
+  if(from>1)msg(`Riprendo ${f.name} da pagina ${from} di ${np}…`);
+  for(let i=from;i<=np;i++){
+    const pg=await pdf.getPage(i);const tc=await pg.getTextContent();
+    let text=tc.items.map(x=>x.str+(x.hasEOL?'\n':' ')).join('');
+    if(text.replace(/\s/g,'').length<150){const vp=pg.getViewport({scale:2.5});const c=document.createElement('canvas');c.width=vp.width;c.height=vp.height;await pg.render({canvasContext:c.getContext('2d'),viewport:vp}).promise;text=await ocr(c,`Pagina ${i} di ${np}`)}
+    else msg(`Leggo pagina ${i} di ${np}…`);
+    const b=parsePage(text);await onFound({buste:b?[b]:[]});
+    prog.set(pk,i<np?i+1:0);
+  }
+}
+const prog={get:k=>{try{return +localStorage.getItem(k)||0}catch{return 0}},set:(k,v)=>{try{v?localStorage.setItem(k,v):localStorage.removeItem(k)}catch{}}};
+const listOf=out=>(Array.isArray(out?.buste)?out.buste:Array.isArray(out)?out:[out]).filter(b=>b&&/^\d{4}-\d{2}$/.test(b.mese||''));
+function merge(a,b){const o={...a};for(const k in b){const v=b[k];if(v!=null&&v!==''&&!(Array.isArray(v)&&!v.length))o[k]=v}return o}
+async function handle(files){
+  files=[...files];if(!files.length||!KEY)return;
+  if(demo)await exitDemo();
+  let saved=0;const errs=[],seen=new Set();
+  for(const f of files){
+    try{await readFile(f,async out=>{
+      for(const raw of listOf(out)){const b=norm(raw);b.id=b.mese+'-'+b.tipo+'-'+dkey(b);
+        const old=S.find(s=>s.id===b.id),m=old&&seen.has(b.id)?merge(old,b):old?merge(old,b):b;m.id=b.id;
+        try{await put(base()+'/lists/payslips/'+m.id,m);S=S.filter(s=>s.id!==m.id);S.push(m);if(!seen.has(m.id))saved++;seen.add(m.id)}catch{errs.push('salvataggio non riuscito per '+ml(b.mese))}
+      }
+      render();stat(`${USER?.email||''} · ${S.length} cedolini`);
+    })}
+    catch(e){errs.push(`${f.name}: ${e.message||'lettura non riuscita'}`)}
+  }
+  const R=rapporti();
+  msg(`Salvate ${saved} buste paga${R.length?': '+R.map(r=>`${r.list.length} di ${r.nome}`).join(', '):''}. Controlla qui sotto i mesi mancanti e i valori segnati.${errs.length?' Problemi: '+errs.join(' · '):''}`,errs.length&&!saved);
+  if(saved)$('buste').scrollIntoView({behavior:'smooth'});
+}
+function missing(c){const out=[],have=new Set(c.list.filter(s=>s.tipo==='ordinaria').map(s=>s.mese));let m=c.first;const end=c.cfg.fine&&c.cfg.fine<c.last?c.cfg.fine:c.last;while(m<=end){if(!have.has(m))out.push(m);m=ymAdd(m,1)}return out}
+const odd=s=>imp(s)<=0||num(s.netto)==null||(s.lettura_automatica&&(!s.datore||num(s.retr_utile_tfr)==null));
+function bustePerAzienda(T){
+  return T.list.map(c=>{
+    const miss=missing(c),yrs=[...new Set(c.list.map(s=>s.mese.slice(0,4)))].sort().reverse();
+    return `<div class="panel" style="margin-top:14px"><h3>${esc(c.nome)}</h3><p class="muted">${c.list.length} cedolini da ${esc(ml(c.first))} a ${esc(ml(c.last))}.${miss.length?` <span class="warn">Mancano ${miss.length} mesi: ${esc(miss.slice(0,12).map(ml).join(', '))}${miss.length>12?'…':''}</span>`:' Nessun mese mancante.'}</p>
+    ${yrs.map((y,yi)=>{const L=c.list.filter(s=>s.mese.startsWith(y)).sort((a,b)=>(b.mese+b.tipo).localeCompare(a.mese+a.tipo));const bad=L.filter(odd).length;
+      return `<details${yi===0?' open':''}><summary style="cursor:pointer;padding:10px 0;font-weight:600">${y} · ${L.length} cedolini · imponibile ${eur(L.reduce((a,s)=>a+imp(s),0))}${bad?` <span class="tag w">${bad} da controllare</span>`:''}</summary>
+      <table class="stack"><thead><tr><th>Mese</th><th class="n">Imponibile</th><th class="n">Netto</th><th class="n">Part-time</th><th class="n">A parte</th><th class="n">Quota TFR</th><th></th></tr></thead><tbody>${L.map(s=>{const t=teor(s);return `<tr><td>${esc(ml(s.mese))}${s.tipo!=='ordinaria'?' · '+esc(s.tipo):''}${odd(s)?' <span class="tag w">controlla</span>':''}</td><td class="n">${eur(t.i,2)}</td><td class="n">${eur(num(s.netto),2)}</td><td class="n">${t.p<100?pct(t.p):'no'}</td><td class="n">${t.cash?eur(t.cash):''}</td><td class="n">${eur(quota(s),2)}${toFondo(s)?' (fondo)':''}</td><td><div class="row" style="gap:6px;justify-content:flex-end"><button class="ghost" data-edit="${esc(s.id)}" type="button">Modifica</button><button class="ghost" data-del="${esc(s.id)}" type="button">Elimina</button></div></td></tr>`}).join('')}</tbody></table></details>`}).join('')}</div>`}).join('');
+}
+const NUMS=['percentuale_part_time','retr_utile_tfr','lordo','imponibile_previdenziale','contributi_dipendente','imponibile_fiscale','irpef_netta','netto','tfr_quota_mese','tfr_progressivo','tfr_fondo_31dic'];
+const NLAB={percentuale_part_time:'% part-time (100 = pieno)',retr_utile_tfr:'Retribuzione utile TFR',lordo:'Lordo',imponibile_previdenziale:'Imponibile INPS',contributi_dipendente:'Contributi tuoi',imponibile_fiscale:'Imponibile fiscale',irpef_netta:'IRPEF',netto:'Netto',tfr_quota_mese:'Quota TFR mese',tfr_progressivo:'Fondo TFR progressivo',tfr_fondo_31dic:'Fondo TFR al 31/12'};
+function norm(b){
+  const o={mese:b.mese,tipo:['ordinaria','tredicesima','quattordicesima','altro'].includes(b.tipo)?b.tipo:'ordinaria',datore:b.datore?String(b.datore).slice(0,80):'',ccnl:b.ccnl??null,livello:b.livello??null,ore_settimanali:num(b.ore_settimanali),data_assunzione:b.data_assunzione??null,note:b.note??null,tfr_a_fondo_pensione:b.tfr_a_fondo_pensione===true,voci_bonus:(b.voci_bonus||[]).filter(v=>v&&v.descrizione).map(v=>({descrizione:String(v.descrizione).slice(0,80),importo:num(v.importo)}))};
+  for(const k of NUMS)o[k]=num(b[k]);
+  return o;
+}
+function renderReview(){
+  $('review').innerHTML=pending.map((b,i)=>`<div class="card"><h3>${b._old?'Modifica':'Controlla'} ${esc(ml(b.mese))}${b.tipo!=='ordinaria'?' · '+esc(b.tipo):''}${!b._old&&S.some(s=>s.id===b.mese+'-'+b.tipo+'-'+dkey(b))?' <span class="tag w">sostituisce quella salvata</span>':''}</h3>
+  <div class="fg"><label><span>Mese</span><input id="r${i}-mese" type="month" value="${esc(b.mese)}"></label><label><span>Tipo</span><select id="r${i}-tipo">${['ordinaria','tredicesima','quattordicesima','altro'].map(t=>`<option${t===b.tipo?' selected':''}>${t}</option>`).join('')}</select></label>
+  <label><span>Datore</span><input id="r${i}-datore" value="${esc(b.datore)}"></label>
+  ${NUMS.map(k=>`<label><span>${NLAB[k]}</span><input id="r${i}-${k}" type="number" step="0.01" inputmode="decimal" value="${b[k]??''}"></label>`).join('')}
+  <label class="chk"><input id="r${i}-tfp" type="checkbox"${b.tfr_a_fondo_pensione?' checked':''}> TFR a fondo pensione</label></div>
+  ${b.voci_bonus.length?`<p>${b.voci_bonus.map(v=>`<span class="chip">${esc(v.descrizione)}${v.importo!=null?' '+esc(eur(v.importo,2)):''}</span>`).join('')}</p>`:''}
+  ${b.note?`<p class="note">${esc(b.note)}</p>`:''}
+  <div class="row"><button type="button" data-save="${i}">Salva</button><button type="button" class="ghost" data-skip="${i}">Scarta</button></div></div>`).join('')+(pending.length>1?`<div class="row" style="margin-top:12px"><button type="button" id="saveAll">Salva tutti (${pending.length})</button></div>`:'');
+}
+function readReview(i){
+  const b={...pending[i]};if(!$(`r${i}-mese`)){b.id=b.mese+'-'+b.tipo+'-'+dkey(b);return b}
+  b.mese=$(`r${i}-mese`).value||b.mese;b.tipo=$(`r${i}-tipo`).value;b.datore=$(`r${i}-datore`).value.trim();
+  for(const k of NUMS)b[k]=num($(`r${i}-${k}`).value);b.tfr_a_fondo_pensione=$(`r${i}-tfp`).checked;b.id=b.mese+'-'+b.tipo+'-'+dkey(b);return b;
+}
+async function put(path,obj){
+  if(!sb||!USER||!KEY)return;
+  if(path.endsWith('/profile')){VAULT.profile=await seal(obj);const {error}=await sb.from('vault').update({data:VAULT,updated_at:new Date().toISOString()}).eq('user_id',USER.id);if(error)throw error;return}
+  const id=path.split('/').pop();const {error}=await sb.from('payslips').upsert({user_id:USER.id,id,data:await seal(obj),updated_at:new Date().toISOString()});if(error)throw error;
+}
+async function del(id){if(!sb||!USER)return;const {error}=await sb.from('payslips').delete().eq('user_id',USER.id).eq('id',id);if(error)throw error}
+async function save(i){
+  const b=readReview(i),old=b._old;delete b._old;
+  if(demo){msg('Esempio: modifiche non salvate.');return true}
+  try{await put(base()+'/lists/payslips/'+b.id,b);if(old&&old!==b.id)await del(old)}catch(e){msg('Salvataggio non riuscito: riprova.',1);return false}
+  S=S.filter(s=>s.id!==b.id&&s.id!==old);S.push(b);return true;
+}
+
+/* ---------- profilo ---------- */
+function fillProfile(){for(const k of FIELDS){const e=$(k);if(!e)continue;if(e.type==='checkbox')e.checked=!!P[k];else e.value=P[k]??''}}
+function readProfile(){const o={};for(const k of FIELDS){const e=$(k);if(!e)continue;o[k]=e.type==='checkbox'?e.checked:e.type==='number'?num(e.value):e.value}return o}
+
+/* ---------- demo ---------- */
+let real=null;
+function loadDemo(){
+  if(!demo)real={S,P};
+  demo=true;$('demo').textContent='Esci dall\'esempio';
+  P={...structuredClone(DEF),nascita:'1990-05-20',sesso:'M',baseMont:61000,baseAnni:9,baseMontAnno:2019};
+  S=[];
+  for(let t=2020*12;t<=curY*12+curM-2;t++){const y=Math.floor(t/12),m=t%12+1,mm=ym(y,m),a=mm<='2024-06';
+    const i=a?1250:1960,d=a?'Esempio Distribuzione srl':'Esempio Logistica srl';
