@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Liquidazione e pensione</title>
+<meta name="robots" content="noindex"><meta name="theme-color" content="#1240e0"><link rel="manifest" href="manifest.json"><link rel="icon" href="icon.svg"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Liquidazione">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0a0d18);--ink:light-dark(#0b0d14,#eef1fb);--blue:#1240e0;--blue2:light-dark(#1240e0,#7d9bff);--pale:light-dark(#eef2ff,#131a34);--line:light-dark(#d5dbef,#28314f);--mut:light-dark(#566078,#a0a9c6);--warn:light-dark(#a3360b,#ff9b6b);--ok:light-dark(#0b6b3a,#6fe0a2)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3,.big,.mid{font-family:"Space Grotesk",Inter,sans-serif;font-weight:600;line-height:1.08;margin:0}
+h2{font-size:clamp(24px,5vw,32px);margin-bottom:6px}h3{font-size:18px}
+.w{max-width:1240px;margin:0 auto;padding:0 16px}
+pre,.scroll{overflow-x:auto}code{overflow-wrap:anywhere}html{scroll-padding-top:64px}
+button,.btn{font:600 15px Inter,sans-serif;min-height:44px;padding:0 18px;border-radius:10px;border:1.5px solid var(--blue);background:var(--blue);color:#fff;cursor:pointer;display:inline-flex;align-items:center;gap:8px}
+button.ghost{background:transparent;color:var(--blue2);border-color:var(--line)}
+button.light{background:#fff;color:var(--blue);border-color:#fff}
+button:disabled{opacity:.5;cursor:default}
+:focus-visible{outline:3px solid #ff8a3d;outline-offset:2px}
+input,select{font:16px Inter,sans-serif;min-height:44px;width:100%;padding:8px 10px;border:1.5px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink)}
+input[type=checkbox]{width:22px;min-height:22px;accent-color:var(--blue);flex:none}
+label{display:block;font-size:14px;color:var(--mut)}label>span{display:block;margin-bottom:4px}
+.chk{display:flex;gap:10px;align-items:center;color:var(--ink)}
+.muted{color:var(--mut);font-size:14px}.note{font-size:13px;color:var(--mut)}.warn{color:var(--warn)}
+table{width:100%;border-collapse:collapse;font-size:15px}th,td{text-align:left;padding:9px 8px;border-bottom:1px solid var(--line)}th{font-size:13px;color:var(--mut);font-weight:500}td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
+section{padding:36px 0;border-top:1px solid var(--line)}
+.fg{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:12px;margin:12px 0}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.panel{background:var(--bg);border:1.5px solid var(--line);border-radius:14px;padding:18px}
+.lbl{font-size:14px;color:var(--mut);margin:0 0 4px}
+.mid{font-size:clamp(26px,5vw,34px)}
+.bon{display:grid;gap:10px;margin-top:14px}
+.bi{border:1.5px solid var(--line);border-radius:12px;padding:12px 14px}
+.bi b{font-family:"Space Grotesk",sans-serif;font-size:17px}
+.tag{font-size:12px;font-weight:600;padding:2px 8px;border-radius:6px;margin-left:6px;background:var(--pale);color:var(--blue2);white-space:nowrap}
+.tag.ok{color:var(--ok)}.tag.no{color:var(--mut)}.tag.w{color:var(--warn)}
+.chip{display:inline-block;font-size:13px;padding:2px 10px;border-radius:99px;background:var(--pale);margin:2px 4px 2px 0}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mut)}.stack td:empty{display:none}}
+</style><script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script></head><body>
+
+<style>
+.strip{background:var(--blue);color:#fff}
+.strip .w{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;padding-block:12px}
+.strip h1{font-size:clamp(20px,4.5vw,26px)}
+#stat{font-size:13px;opacity:.9}
+#lock{min-height:calc(100vh - 60px);background:var(--pale);display:grid;place-items:center;padding:24px 16px}
+#lock .panel{width:min(440px,100%)}
+#lock h2{margin-bottom:10px}
+.rules{list-style:none;padding:0;margin:8px 0;font-size:14px;display:grid;gap:2px}
+.rules li::before{content:"○ ";color:var(--mut)}.rules li.y{color:var(--ok)}.rules li.y::before{content:"● "}
+#app[hidden],#lock[hidden]{display:none}
+</style>
+<header class="strip"><div class="w"><h1>Liquidazione e pensione</h1><div class="row"><span id="stat">Caricamento…</span><button class="light" id="out" type="button" hidden>Esci</button></div></div></header>
+
+<div id="lock">
+  <div class="panel">
+    <form id="loginF">
+      <h2>Accedi</h2>
+      <p class="muted">Le tue buste sono cifrate: si aprono solo con la tua password.</p>
+      <div class="fg" style="grid-template-columns:minmax(0,1fr)">
+        <label><span>Email</span><input id="lEmail" type="email" autocomplete="username" required></label>
+        <label><span>Password</span><input id="lPw" type="password" autocomplete="current-password" required></label>
+      </div>
+      <button type="submit" id="lBtn">Entra</button>
+      <p id="lMsg" class="muted" role="status"></p>
+      <div class="row"><button class="ghost" type="button" data-go="signF">Primo accesso: crea l'account</button><button class="ghost" type="button" data-go="forgotF">Password dimenticata?</button></div>
+    </form>
+    <form id="signF" hidden>
+      <h2>Crea il tuo accesso</h2>
+      <p class="muted">Scegli una password che non usi altrove.</p>
+      <div class="fg" style="grid-template-columns:minmax(0,1fr)">
+        <label><span>Email</span><input id="sEmail" type="email" autocomplete="username" required></label>
+        <label><span>Password</span><input id="sPw" type="password" autocomplete="new-password" required></label>
+        <label><span>Ripeti la password</span><input id="sPw2" type="password" autocomplete="new-password" required></label>
+      </div>
+      <ul class="rules" id="sRules"></ul>
+      <button type="submit" id="sBtn" disabled>Crea accesso</button>
+      <p id="sMsg" class="muted" role="status"></p>
+      <button class="ghost" type="button" data-go="loginF">Ho già un accesso</button>
+    </form>
+    <form id="forgotF" hidden>
+      <h2>Password dimenticata</h2>
+      <p class="muted">Ti mando una mail per scegliere una nuova password. Per riaprire le buste ti servirà poi il codice di recupero che hai salvato al primo accesso.</p>
+      <div class="fg" style="grid-template-columns:minmax(0,1fr)"><label><span>Email</span><input id="fEmail" type="email" autocomplete="username" required></label></div>
+      <button type="submit">Mandami la mail</button>
+      <p id="fMsg" class="muted" role="status"></p>
+      <button class="ghost" type="button" data-go="loginF">Torna all'accesso</button>
+    </form>
+    <form id="newpwF" hidden>
+      <h2>Nuova password</h2>
+      <div class="fg" style="grid-template-columns:minmax(0,1fr)">
+        <label><span>Nuova password</span><input id="xPw" type="password" autocomplete="new-password" required></label>
+        <label><span>Ripeti</span><input id="xPw2" type="password" autocomplete="new-password" required></label>
+      </div>
+      <ul class="rules" id="xRules"></ul>
+      <button type="submit" id="xBtn" disabled>Salva password</button>
+      <p id="xMsg" class="muted" role="status"></p>
+    </form>
+    <form id="rcF" hidden>
+      <h2>Codice di recupero</h2>
+      <p class="muted">La password è cambiata: per riaprire le buste inserisci il codice di recupero che hai salvato al primo accesso.</p>
+      <div class="fg" style="grid-template-columns:minmax(0,1fr)"><label><span>Codice</span><input id="rcIn" autocomplete="off" autocapitalize="characters" placeholder="XXXXX-XXXXX-XXXXX-XXXXX"></label></div>
+      <button type="submit">Sblocca</button>
+      <p id="rcMsg" class="muted" role="status"></p>
+      <details><summary class="note">Ho perso anche il codice</summary><p class="note">Senza password e codice le buste non si possono più aprire. Puoi solo cancellarle e ricaricarle.</p><div class="row"><input id="rTxt" placeholder="Scrivi AZZERA" style="max-width:180px"><button class="ghost" type="button" id="rBtn">Cancella tutto</button></div></details>
+    </form>
+    <div id="showRc" hidden>
+      <h2>Il tuo codice di recupero</h2>
+      <p class="muted">Scrivilo su carta o salvalo in un posto sicuro. Serve solo se dimentichi la password: senza di lui le buste non si recuperano.</p>
+      <p class="mid" id="rcOut" style="font-size:22px;letter-spacing:.04em;overflow-wrap:anywhere"></p>
+      <div class="row"><button class="ghost" type="button" id="rcCopy">Copia</button></div>
+      <label class="chk" style="margin:14px 0"><input type="checkbox" id="rcOk"> L'ho salvato in un posto sicuro</label>
+      <button type="button" id="rcGo" disabled>Continua</button>
+    </div>
+  </div>
+</div>
+
+<div id="app" hidden>
+<style>
+nav{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--line)}
+nav .w{display:flex;gap:4px;white-space:nowrap}
+nav a{flex:none;color:var(--ink);text-decoration:none;font-size:14px;font-weight:500;padding:12px 10px}
+nav a:hover{color:var(--blue2)}
+@media(max-width:900px){nav{position:static}}
+.hero{background:var(--pale);padding:28px 0 32px}
+.hg{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:16px}
+@media(max-width:820px){.hg{grid-template-columns:minmax(0,1fr)}}
+.big{font-size:clamp(40px,9vw,64px);color:var(--blue2);letter-spacing:-.01em}
+.kv{display:flex;flex-wrap:wrap;gap:6px 22px;margin-top:10px;font-size:15px}.kv b{font-variant-numeric:tabular-nums}
+.bars{display:flex;align-items:flex-end;gap:6px;height:130px;margin-top:18px;border-bottom:1.5px solid var(--line)}
+.bars .g{flex:1;display:flex;align-items:flex-end;gap:2px;height:100%}
+.bars .g i{flex:1;background:var(--blue);border-radius:3px 3px 0 0;min-height:2px}
+.bars .g i.t{background:transparent;border:1.5px solid var(--blue2);border-bottom:0}
+.bx{display:flex;gap:6px;font-size:11px;color:var(--mut);margin-top:4px}.bx span{flex:1;text-align:center}
