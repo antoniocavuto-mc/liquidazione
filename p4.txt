@@ -1,0 +1,87 @@
+   <div class="scroll" style="margin-top:10px"><table><thead><tr><th>Anno</th><th class="n">Inizio</th><th class="n">Quote</th><th class="n">Rivalutazione</th><th class="n">Coeff.</th><th class="n">Fine da busta</th><th class="n">Su quanto preso</th><th class="n">Full-time regolare</th><th class="n">Mesi</th></tr></thead><tbody>${c.years.map(y=>`<tr><td>${y.y}${y.partial&&!c.closed?' (in corso)':''}</td><td class="n">${eur(y.start)}</td><td class="n">${eur(y.q)}</td><td class="n">${eur(y.riv)}</td><td class="n">${pct(y.rt,2)}</td><td class="n"><b>${eur(y.end)}</b></td><td class="n">${eur(y.endR)}</td><td class="n">${eur(y.endT)}</td><td class="n">${y.n}</td></tr>`).join('')}</tbody></table></div>
+   ${c.stato==='non pagato'?`<p class="note warn">Importo alla data di fine rapporto. Su un credito di lavoro non pagato si aggiungono rivalutazione monetaria e interessi legali, non inclusi qui.</p>`:''}
+   ${c.fondo?`<p class="note">Versati al fondo pensione: ${eur(c.fondo)}, non compresi qui.</p>`:''}
+  </div>`).join('')+`<p class="note" style="margin-top:12px">Se mancano buste di qualche mese, la quota di quei mesi non è contata: carica tutte le buste per un conto completo. Se il passaggio tra due società è stato un trasferimento e non una nuova assunzione, segnalo nel profilo: il TFR passa al nuovo datore.</p>`;
+}
+
+function renderPens(N){
+  if(N.need){$('pTitle').textContent='La tua pensione';$('pSub').textContent='Aggiungi nel profilo la data di nascita e, se puoi, il montante e gli anni di contributi dall\'estratto conto INPS.';$('pBody').innerHTML='';return}
+  if(!N.A){$('pTitle').textContent='La tua pensione';$('pSub').textContent='Carica almeno una busta paga: serve il tuo imponibile previdenziale.';$('pBody').innerHTML='';return}
+  const NR=pens(true);
+  $('pTitle').textContent=`Circa ${eur(N.mens)} lordi al mese, per 13 mensilità`;
+  $('pSub').textContent=`Uscita a ${fmtEta(N.eta)} (${dl(N.pd)}), coefficiente ${pct(N.c,3)}, stipendio che cresce del ${pct(+P.crescita)} l'anno, montante rivalutato del ${pct(+P.rivMont)}.`;
+  const vOk=N.eta>=N.vecchiaia-1e-6&&N.anniF>=20,ant=N.antDate<N.pd;
+  const steps=[['Oggi',`${eur(N.M)} di montante, ${fy(N.anni)} anni di contributi (${N.anniSrc})`],['Ogni anno',`versi circa ${eur(N.A*.33)} (33% di ${eur(N.A)} di imponibile)`],[dl(N.pd),`${eur(N.Mf)} di montante, ${fy(N.anniF)} anni di contributi`],['Pensione',`${eur(N.ann)} lordi l'anno · ${N.repl?pct(N.repl*100,0):'—'} dell'ultimo stipendio stimato`]];
+  if(NR.mens-N.mens>5)steps.push(['Col lavoro reale dichiarato',`${eur(NR.mens)} al mese: con i contributi su tutto quello che guadagni davvero, anche in futuro`]);
+  $('pBody').innerHTML=`<div class="bon">${steps.map(s=>`<div class="bi"><b>${esc(s[0])}</b><div>${esc(s[1])}</div></div>`).join('')}</div>
+  <div class="bon">
+   <div class="bi"><b>Vecchiaia</b><span class="tag ${vOk?'ok':'w'}">${vOk?'requisiti raggiunti':'età o contributi insufficienti'}</span><div class="muted">Dal 2028 servono 67 anni e 3 mesi e almeno 20 anni di contributi. All'età scelta avresti ${fy(N.anniF)} anni di contributi.</div></div>
+   <div class="bi"><b>Anticipata ordinaria</b><span class="tag ${ant?'ok':'no'}">${ant?'possibile prima':'non prima della vecchiaia'}</span><div class="muted">Servono ${P.sesso==='F'?'42':'43'} anni e 1 mese di contributi a qualsiasi età (dal 2028), più 3 mesi di finestra. Lavorando senza interruzioni li raggiungeresti intorno a ${dl(N.antDate)}${ant?`, a ${fmtEta(ageAt(N.antDate))}`:''}.</div></div>
+  </div>
+  ${N.noBase?'<p class="note warn">Senza il montante dell\'estratto conto INPS conto solo i contributi delle buste caricate: la stima è più bassa del reale.</p>':''}
+  ${P.pre96?'<p class="note warn">Hai contributi prima del 1996: sei nel sistema misto e una parte della pensione si calcola col retributivo, di solito più favorevole. Questa stima è prudente.</p>':''}
+  <p class="note">Valori nominali e lordi. Età e coefficienti si aggiornano ogni due anni: per chi esce tra molti anni saranno probabilmente meno favorevoli.</p>`;
+}
+
+function renderBonus(B){
+  const lab={presente:['già in busta','ok'],probabile:['probabile','w'],possibile:['da verificare','w'],no:['non spetta','no']};
+  $('bTitle').textContent=B.length?`${B.filter(b=>b.st==='probabile'||b.st==='possibile').length} bonus da controllare`:'Bonus in busta paga';
+  $('bList').innerHTML=B.length?B.map(b=>`<div class="bi"><b>${esc(b.n)}</b><span class="tag ${lab[b.st][1]}">${lab[b.st][0]}</span><div class="muted">${esc(b.d)}</div></div>`).join(''):'<p class="muted">Carica una busta paga per vedere i bonus.</p>';
+}
+
+function renderRapForm(T){
+  const R=T.list;const f=$('rapForm');
+  const keep=document.activeElement&&f.contains(document.activeElement);
+  if(keep)return;
+  f.innerHTML=R.length?R.map((c,i)=>`<div class="bi" style="margin-top:10px" data-k="${esc(c.key)}"><b>${esc(c.nome)}</b> <span class="muted">da ${esc(ml(c.first))}, ultima busta ${esc(ml(c.last))}</span>
+   <div class="fg"><label><span>Rapporto finito a (mese)</span><input type="month" id="rap-${i}-fine" value="${esc(P.rap?.[c.key]?.fine||'')}"></label>
+   <label class="chk"><input type="checkbox" id="rap-${i}-pagato"${c.cfg.pagato?' checked':''}> TFR già pagato</label>
+   ${i<R.length-1?`<label class="chk"><input type="checkbox" id="rap-${i}-trasf"${c.cfg.trasf!==false?' checked':''}> Passaggio a ${esc(R[i+1].nome)} senza liquidare il TFR (trasferimento)</label>`:''}</div></div>`).join(''):'<p class="note">Nessun datore ancora.</p>';
+}
+function readRap(){const R=rapporti(),o={};R.forEach((c,i)=>{o[c.key]={fine:$(`rap-${i}-fine`)?.value||'',pagato:!!$(`rap-${i}-pagato`)?.checked,trasf:!!$(`rap-${i}-trasf`)?.checked}});return o}
+
+/* ---------- lettura buste ---------- */
+const PROMPT=`Sei un esperto di buste paga italiane. Dal contenuto seguente estrai i dati di OGNI cedolino presente (un PDF può contenerne più di uno).
+Rispondi SOLO con JSON: {"buste":[{...}]}. Campi di ogni busta:
+mese "AAAA-MM" (periodo di competenza); tipo "ordinaria"|"tredicesima"|"quattordicesima"|"altro"; datore (ragione sociale dell'azienda); ccnl; livello;
+percentuale_part_time (es. 62.5; 100 se tempo pieno; ricavala da ore settimanali/ore contrattuali se serve); ore_settimanali; data_assunzione "AAAA-MM-GG" se indicata;
+lordo (totale competenze); imponibile_previdenziale; contributi_dipendente; imponibile_fiscale; irpef_netta; netto (netto in busta);
+tfr_quota_mese (quota TFR maturata nel mese, lorda); tfr_progressivo (fondo TFR in azienda aggiornato, se indicato); tfr_fondo_31dic (fondo TFR al 31/12 dell'anno precedente, se indicato);
+tfr_a_fondo_pensione (true se la quota TFR va a un fondo pensione / previdenza complementare, altrimenti false);
+voci_bonus: [{"descrizione","importo"}] solo per trattamento integrativo, somma esente o ulteriore detrazione da cuneo fiscale, premi di produttività, bonus mamme, aumenti contrattuali detassati, fringe benefit;
+note (al massimo una frase).
+Importi in euro come numeri con il punto decimale, null se assenti. Non inventare valori. Non includere nomi di persone, codici fiscali o indirizzi.`;
+
+let pdfReady=null;
+function pdfLib(){return pdfReady??=new Promise((ok,ko)=>{let n=0;const t=setInterval(()=>{if(window.pdfjsLib){clearInterval(t);try{pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js'}catch{}ok(window.pdfjsLib)}else if(++n>100){clearInterval(t);ko(new Error('Lettore PDF non caricato'))}},100)})}
+
+/* lettore gratuito: testo del PDF oppure OCR nel browser, poi lettura del modello Zucchetti */
+const MN=['gennaio','febbraio','marzo','aprile','maggio','giugno','luglio','agosto','settembre','ottobre','novembre','dicembre'];
+const itNum=s=>{if(!s)return null;s=String(s).replace(/\s/g,'');s=s.replace(/\./g,'').replace(',','.');const n=parseFloat(s);return isFinite(n)?n:null};
+const NUMRE=/-?\d{1,3}(?:\.\d{3})+,\d{2,5}|-?\d+,\d{2,5}/g;
+function numsAfter(T,re,len){const m=re.exec(T);if(!m)return[];return(T.slice(m.index+m[0].length,m.index+m[0].length+len).match(NUMRE)||[])}
+function parsePage(t){
+  const T=t.replace(/[ \t]+/g,' ');
+  const pm=T.match(new RegExp('('+MN.join('|')+')\\s+(20\\d\\d)(\\s*AGG)?','i'));if(!pm)return null;
+  const b={mese:pm[2]+'-'+String(MN.indexOf(pm[1].toLowerCase())+1).padStart(2,'0'),tipo:'ordinaria',voci_bonus:[],tfr_a_fondo_pensione:false};
+  if(/14\s*[ma°ª.]*\s*mensilit/i.test(T))b.tipo='quattordicesima';else if(/13\s*[ma°ª.]*\s*mensilit|tredicesima/i.test(T))b.tipo='tredicesima';
+  const dm=T.match(/Ragione\s*Sociale\s*\n?\s*(?:\d{3,}\s+)?([A-Z0-9][A-Za-z0-9 .,'&-]{2,60}?(?:S\.?\s?R\.?\s?L\.?S?|S\.?\s?P\.?\s?A\.?|S\.?\s?N\.?\s?C\.?|S\.?\s?A\.?\s?S\.?)(?=\W|$))/i)||T.match(/\b([A-Z][A-Z0-9 .&'-]{2,50}?\s(?:S\.R\.L\.|S\.P\.A\.|SRL|SPA|S\.N\.C\.))/);
+  b.datore=dm?dm[1].replace(/\s+/g,' ').trim():'';
+  const ivs=numsAfter(T,/Contributo\s*IVS/i,40);b.imponibile_previdenziale=itNum(ivs[0]);
+  b.imponibile_fiscale=itNum(numsAfter(T,/Imponibile\s*IRPEF/i,30)[0]);
+  b.retr_utile_tfr=itNum(numsAfter(T,/Retribuzione\s*utile\s*T\.?\s*F\.?\s*R\.?/i,40)[0]);
+  const eu=[...T.matchAll(/(\d{1,3}(?:\.\d{3})*,\d{2})\s*€/g)];b.netto=eu.length?itNum(eu.at(-1)[1]):itNum(numsAfter(T,/NETTO\s*DEL\s*MESE/i,40)[0]);
+  if(b.netto==null){const r=numsAfter(T,/ARROTONDAMENTO/i,140).filter(x=>/,00$/.test(x)).map(itNum).filter(x=>x>200);if(r.length)b.netto=r.at(-1)}
+  b.lordo=itNum(numsAfter(T,/TOTALE\s*COMPETENZE/i,40)[0]);if(b.lordo==null||(b.imponibile_previdenziale&&(b.lordo<b.imponibile_previdenziale*.8||b.lordo>b.imponibile_previdenziale*1.5)))b.lordo=b.imponibile_previdenziale;
+  // riquadro TFR: F.do 31/12, Rivalutaz., Imp.rival., Quota anno
+  const tm=/F\.?\s*do\s*31\s*\/\s*12/i.exec(T);
+  if(tm){let seg=T.slice(tm.index,tm.index+260);const cut=seg.search(/RATEI|Ferie|Maturato|TOTALE|COMPETENZE/i);if(cut>0)seg=seg.slice(0,cut);
+    const v=(seg.match(NUMRE)||[]).filter(x=>/,\d{2}$/.test(x)).map(itNum);
+    if(v.length>=4){b.tfr_fondo_31dic=v[0];b.tfr_rivalutazione=v[1];b.tfr_imposta_rival=v[2];b.tfr_quota_anno=v[3]}
+    else if(v.length>=2){b.tfr_fondo_31dic=v[0];b.tfr_quota_anno=v[1]}else if(v.length===1)b.tfr_fondo_31dic=v[0];
+    if(/TFR\s*a\s*fondi\s*\n?\s*\d/i.test(seg))b.tfr_a_fondo_pensione=true}
+  const pt=T.match(/part[\s-]*time[^\d\n]{0,20}(\d{1,3}(?:[.,]\d{1,2})?)\s*%?/i)||T.match(/%\s*P\.?\s*T\.?\s*(\d{1,3}(?:[.,]\d{1,2})?)/i);
+  b.percentuale_part_time=pt?itNum(pt[1].includes(',')?pt[1]:pt[1]+',00'):100;
+  if(/tirocin|indennit[àa]\s*di\s*partecipazione/i.test(T))b.note='Sembra un tirocinio: non matura TFR.';
+  if(/L\.?\s*207\s*\/\s*24|ulteriore\s*detrazione/i.test(T))b.voci_bonus.push({descrizione:'Ulteriore detrazione cuneo fiscale',importo:itNum(numsAfter(T,/Ulteriore\s*detrazione[^\n]{0,20}/i,30)[0])});
+  if(/Imposta\s*sostitutiva\s*L\.?\s*199/i.test(T))b.voci_bonus.push({descrizione:'Aumenti contrattuali tassati al 5%',importo:null});
