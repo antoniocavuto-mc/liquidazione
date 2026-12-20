@@ -1,0 +1,128 @@
+.leg{display:flex;gap:14px;font-size:13px;color:var(--mut);margin-top:6px}.leg i{display:inline-block;width:12px;height:12px;border-radius:2px;background:var(--blue);vertical-align:-1px;margin-right:5px}.leg i.t{background:transparent;border:1.5px solid var(--blue2)}
+.side{display:grid;gap:16px;align-content:start}
+.up{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:18px}
+#drop{border:2px dashed var(--line);border-radius:14px;padding:16px;text-align:center;color:var(--mut);font-size:14px;margin-top:14px}
+#drop.on{border-color:var(--blue);color:var(--blue2)}
+#msg{margin-top:10px;font-size:14px}
+#review .card{border:1.5px solid var(--blue);border-radius:14px;padding:16px;margin-top:14px}
+.split{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:12px;margin-top:14px}
+.split .panel b.v{display:block;font-family:"Space Grotesk",sans-serif;font-size:26px;margin-top:2px}
+</style>
+<nav><div class="w scroll"><a href="#oggi">Oggi</a><a href="#spetta">Cosa ti spetta</a><a href="#buste">Buste paga</a><a href="#tfr">Liquidazione</a><a href="#pensione">Pensione</a><a href="#bonus">Bonus</a><a href="#profilo">Profilo</a><a href="#metodo">Come calcolo</a></div></nav>
+
+<div class="hero" id="oggi"><div class="w hg">
+  <div class="panel">
+    <p class="lbl">TFR che ti spetta oggi, secondo le buste paga (lordo)</p>
+    <div class="big" id="hTfr">—</div>
+    <div class="kv"><span>Su quanto hai preso davvero <b id="hReal">—</b></span><span>Con stipendio full-time regolare <b id="hTeo">—</b></span><span>Netto da busta <b id="hNet">—</b></span></div>
+    <div class="bars" id="bars" aria-label="TFR a fine anno: da busta e teorico"></div>
+    <div class="bx" id="bx"></div>
+    <div class="leg"><span><i></i>Da busta paga</span><span><i class="t"></i>Full-time regolare</span></div>
+    <div class="up">
+      <label class="btn" for="file" style="color:#fff;font-size:15px">Carica buste paga</label>
+      <input id="file" type="file" accept="application/pdf,image/*,.json,application/json" multiple hidden>
+      <button class="ghost" id="demo" type="button">Prova con dati di esempio</button>
+    </div>
+    <div id="drop">Oppure trascina qui il PDF con tutte le buste, anche di più anni e più aziende: le divido io per azienda, anno e mese e le salvo man mano. Vanno bene anche le foto.</div>
+    <div id="msg" role="status"></div>
+  </div>
+  <div class="side">
+    <div class="panel"><p class="lbl">Pensione stimata, lorda al mese</p><div class="mid" id="hPens">—</div><p class="muted" id="hPens2">Completa il profilo per la stima.</p></div>
+    <div class="panel"><p class="lbl">Bonus da controllare</p><div class="mid" id="hBon">—</div><p class="muted" id="hBon2">Dopo la prima busta paga.</p></div>
+  </div>
+</div></div>
+
+<div class="w" id="review"></div>
+
+<section id="spetta"><div class="w">
+  <h2 id="sTitle">Cosa ti spetta</h2>
+  <p class="muted" id="sSub">Carica le buste paga e indica nel profilo il part-time fittizio e le somme fuori busta.</p>
+  <div id="sBody"></div>
+</div></section>
+
+<section id="buste"><div class="w">
+  <h2>Buste paga caricate</h2>
+  <p class="muted" id="bCount">Nessuna busta paga ancora.</p>
+  <div id="bTable"></div>
+</div></section>
+
+<section id="tfr"><div class="w">
+  <h2 id="tTitle">La tua liquidazione</h2>
+  <p class="muted" id="tSub"></p>
+  <div id="tBody"></div>
+</div></section>
+
+<section id="pensione"><div class="w">
+  <h2 id="pTitle">La tua pensione</h2>
+  <p class="muted" id="pSub"></p>
+  <div id="pBody"></div>
+</div></section>
+
+<section id="bonus"><div class="w">
+  <h2 id="bTitle">Bonus in busta paga</h2>
+  <p class="muted">Confronto le regole 2026 con il tuo reddito stimato e con le voci dei cedolini. Per le novità del 2027 chiedi pure a Claude in chat.</p>
+  <div class="bon" id="bList"></div>
+</div></section>
+
+<section id="profilo" style="background:var(--pale)"><div class="w">
+  <h2>Profilo</h2>
+  <form id="pf">
+  <h3 style="margin-top:14px">Il tuo lavoro reale</h3>
+  <div class="fg">
+    <label class="chk" style="grid-column:1/-1"><input id="fittizio" type="checkbox"> Nei mesi in cui ero part-time sulla carta lavoravo in realtà a tempo pieno</label>
+    <label><span>% part-time se il cedolino non la indica</span><input id="ptPerc" type="number" step="0.1" min="1" max="100" inputmode="decimal" placeholder="es. 62,5"></label>
+    <label><span>Lordo mensile full-time di riferimento (facoltativo)</span><input id="ftLordo" type="number" step="0.01" inputmode="decimal"></label>
+    <p class="note" style="grid-column:1/-1;margin:0">Soldi dati a parte, solo nelle mensilità ordinarie (non in tredicesima e quattordicesima).</p>
+    <label><span>Prima regola: €</span><input id="fb1Imp" type="number" step="1" inputmode="decimal"></label>
+    <label><span>Come</span><select id="fb1Mode"><option value="fino">Fino a un netto totale di</option><option value="fissi">Fissi al mese</option></select></label>
+    <label><span>In quali mesi</span><select id="fb1Scope"><option value="pt">Solo mesi part-time</option><option value="ft">Solo mesi full-time</option><option value="tutti">Tutti</option></select></label>
+    <label><span>Dal mese (facoltativo)</span><input id="fb1Dal" type="month"></label>
+    <label><span>Al mese (facoltativo)</span><input id="fb1Al" type="month"></label>
+    <label><span>Seconda regola: €</span><input id="fb2Imp" type="number" step="1" inputmode="decimal"></label>
+    <label><span>Come</span><select id="fb2Mode"><option value="fino">Fino a un netto totale di</option><option value="fissi">Fissi al mese</option></select></label>
+    <label><span>In quali mesi</span><select id="fb2Scope"><option value="pt">Solo mesi part-time</option><option value="ft">Solo mesi full-time</option><option value="tutti">Tutti</option></select></label>
+    <label><span>Dal mese (facoltativo)</span><input id="fb2Dal" type="month"></label>
+    <label><span>Al mese (facoltativo)</span><input id="fb2Al" type="month"></label>
+  </div>
+  <h3 style="margin-top:18px">Datori di lavoro</h3>
+  <p class="muted">Compaiono da soli quando carichi le buste. Indica quando è finito ogni rapporto e se il TFR ti è stato pagato.</p>
+  <div id="rapForm"></div>
+  <h3 style="margin-top:18px">Pensione</h3>
+  <p class="muted">I valori dell'estratto conto INPS (sul sito INPS, "Estratto conto contributivo") rendono la stima molto più precisa.</p>
+  <div class="fg">
+    <label><span>Data di nascita</span><input id="nascita" type="date"></label>
+    <label><span>Sesso</span><select id="sesso"><option value="M">Uomo</option><option value="F">Donna</option></select></label>
+    <label><span>Il TFR va</span><select id="tfrDest"><option value="azienda">In azienda</option><option value="fondo">A un fondo pensione</option></select></label>
+    <label><span>Al fondo pensione dal mese</span><input id="tfrFondoDal" type="month"></label>
+    <label><span>Montante INPS (€)</span><input id="baseMont" type="number" step="0.01" inputmode="decimal"></label>
+    <label><span>Anni di contributi</span><input id="baseAnni" type="number" step="0.1" inputmode="decimal"></label>
+    <label><span>…al 31/12 dell'anno</span><input id="baseMontAnno" type="number" inputmode="numeric" placeholder="2025"></label>
+    <label><span>Età di uscita (anni)</span><input id="etaPens" type="number" step="0.25" min="57" max="71"></label>
+    <label><span>Crescita stipendio %/anno</span><input id="crescita" type="number" step="0.1"></label>
+    <label><span>Rivalutazione montante %</span><input id="rivMont" type="number" step="0.1"></label>
+    <label><span>Inflazione attesa %</span><input id="infl" type="number" step="0.1"></label>
+    <label><span>Figli a carico</span><input id="figli" type="number" min="0" inputmode="numeric"></label>
+    <label class="chk"><input id="pre96" type="checkbox"> Ho contributi prima del 1996</label>
+  </div>
+  <div class="row"><button type="submit">Salva profilo</button><span class="note" id="pfMsg"></span></div>
+  </form>
+  <form id="cpF" style="margin-top:28px">
+    <h3>Cambia password</h3>
+    <div class="fg">
+      <label><span>Password attuale</span><input id="oPw" type="password" autocomplete="current-password"></label>
+      <label><span>Nuova password</span><input id="nPw" type="password" autocomplete="new-password"></label>
+      <label><span>Ripeti</span><input id="nPw2" type="password" autocomplete="new-password"></label>
+    </div>
+    <ul class="rules" id="nRules"></ul>
+    <div class="row"><button type="submit" class="ghost">Cambia password</button><span class="note" id="cpMsg"></span></div>
+  </form>
+</div></section>
+
+<section id="metodo"><div class="w" style="max-width:820px">
+  <h2>Come calcolo</h2>
+  <p><b>Liquidazione da busta.</b> Ogni mese matura circa la retribuzione utile diviso 13,5, meno lo 0,50% per il fondo di garanzia INPS. Se il cedolino riporta la quota TFR uso quella, e se riporta il fondo TFR al 31/12 riparto da quel valore. Ogni datore di lavoro ha il suo conto. Ogni anno il fondo si rivaluta dell'1,5% più il 75% dell'inflazione ISTAT, al netto del 17% di imposta. Uso i coefficienti di dicembre: 2019 1,793830%, 2020 1,5%, 2021 4,359238%, 2022 9,974576%, 2023 1,944162%, 2024 2,320017%, 2025 2,311148%. Per il 2026 uso l'ultimo noto, quello di novembre (5,135123%).</p>
+  <p><b>Tre conti del TFR.</b> "Da busta" usa solo i cedolini. "Su quanto hai preso davvero" aggiunge i soldi dati a parte, solo nei mesi ordinari: nel part-time la differenza tra il netto in busta e 1.200 €, da full-time 250 € al mese. Li riporto al lordo con il rapporto lordo/netto di quella busta. "Full-time regolare" considera, nei mesi di part-time sulla carta, lo stipendio da tempo pieno (imponibile diviso la percentuale di part-time), e mette i 250 € anche in tredicesima e quattordicesima, come se fossero dichiarati. Le regole si cambiano nel profilo.</p>
+  <p><b>Cambi di società.</b> Se passi da un'azienda all'altra senza aver firmato dimissioni o liquidazione, tratto il passaggio come trasferimento: il TFR maturato passa alla nuova società e si somma lì.</p>
+  <p><b>Scadenze.</b> Il TFR si chiede alla fine del rapporto. Da quel momento ci sono 5 anni per farlo valere (Cassazione n. 26246/2022).</p>
+  <p><b>Pensione.</b> Uso il sistema contributivo: il 33% dell'imponibile va nel montante, che si rivaluta e si trasforma in pensione con il coefficiente in vigore dal 2027 (5,514% a 67 anni). Pensione di vecchiaia: 67 anni e 1 mese nel 2027, 67 anni e 3 mesi dal 2028, con almeno 20 anni di contributi. Anticipata dal 2028: 43 anni e 1 mese di contributi (42 e 1 mese per le donne), più 3 mesi di finestra.</p>
+  <p><b>Netto.</b> TFR a tassazione separata con l'aliquota media IRPEF 2026 (23%, 33%, 43%) sul reddito di riferimento. L'Agenzia delle Entrate poi ricalcola.</p>
