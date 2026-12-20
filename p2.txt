@@ -1,0 +1,133 @@
+  <p><b>Sicurezza.</b> L'accesso è protetto da email e password. Buste e profilo sono cifrati nel tuo browser (AES-256) prima di essere salvati nel database: chi vede il database vede solo dati illeggibili. La chiave si apre con la tua password, oppure con il codice di recupero. I PDF non vengono conservati: le pagine passano solo per la lettura.</p>
+  <p class="note">Sono stime per orientarti: per una vertenza i conteggi ufficiali li fa un consulente del lavoro, un sindacato o un avvocato giuslavorista sul tuo CCNL. Fonti: L. 199/2025, circolare INPS 28/2026, D.D. 16 ottobre 2026, indici ISTAT FOI, Cass. 26246/2022.</p>
+</div></section>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js" defer></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js" defer></script>
+<script>
+{
+const $=i=>document.getElementById(i);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const num=v=>{if(v==null||v==='')return null;if(typeof v==='number')return isFinite(v)?v:null;let s=String(v).trim();if(/,\d{1,2}$/.test(s))s=s.replace(/\./g,'').replace(',','.');const n=parseFloat(s);return isFinite(n)?n:null};
+const eur=(n,d=0)=>n==null||!isFinite(n)?'—':n.toLocaleString('it-IT',{style:'currency',currency:'EUR',maximumFractionDigits:d,minimumFractionDigits:d});
+const pct=(n,d=1)=>n==null||!isFinite(n)?'—':n.toLocaleString('it-IT',{maximumFractionDigits:d})+'%';
+const MESI=['gen','feb','mar','apr','mag','giu','lug','ago','set','ott','nov','dic'];
+const ml=m=>m?MESI[+m.slice(5,7)-1]+' '+m.slice(0,4):'—';
+const now=new Date(),curY=now.getFullYear(),curM=now.getMonth()+1;
+const ym=(y,m)=>y+'-'+String(m).padStart(2,'0');
+const ymAdd=(s,k)=>{const t=+s.slice(0,4)*12+(+s.slice(5,7)-1)+k;return ym(Math.floor(t/12),t%12+1)};
+const nowYM=ym(curY,curM);
+const CFG={url:'https://humjsvsgroednplagokc.supabase.co',anon:'sb_publishable_FgF8nht5y5bbVfWjs1bEQA_DI3T7IRv'};
+let sb=null;
+const EMAIL='antoniocavuto@gmail.com',TEMP='',ITER=310000;
+let USER=null,VAULT=null,DKRAW=null,PWTMP=null,db=null,uid=null;
+const DEF={nascita:'',sesso:'M',tfrDest:'azienda',tfrFondoDal:'',baseMont:null,baseAnni:null,baseMontAnno:null,etaPens:67.25,crescita:1.5,rivMont:2,infl:2,figli:0,pre96:false,fittizio:true,ptPerc:null,ftLordo:null,fb1Imp:1200,fb1Mode:'fino',fb1Scope:'pt',fb1Dal:'',fb1Al:'',fb2Imp:250,fb2Mode:'fissi',fb2Scope:'ft',fb2Dal:'',fb2Al:'',rap:{}};
+const FIELDS=Object.keys(DEF).filter(k=>k!=='rap');
+const REV={2017:2.098205,2019:1.79383,2020:1.5,2021:4.359238,2022:9.974576,2023:1.944162,2024:2.320017,2025:2.311148};
+const REVP={2026:{v:5.135123,m:11}};
+const COEF={57:4.153,58:4.254,59:4.361,60:4.475,61:4.596,62:4.725,63:4.863,64:5.009,65:5.166,66:5.334,67:5.514,68:5.707,69:5.914,70:6.139,71:6.382};
+
+let P=structuredClone(DEF),S=[],pending=[],demo=false,draft=null,KEY=null,AUTH=null,lastAct=Date.now(),fails=0,waitUntil=0;
+const base=()=>'data/users/'+uid;
+const stat=t=>$('stat').textContent=t;
+const msg=(t,c)=>{const m=$('msg');m.textContent=t;m.className=c?'warn':''};
+
+/* ---------- cifratura ---------- */
+const te=new TextEncoder(),td=new TextDecoder();
+const b64=u=>{u=new Uint8Array(u);let s='';for(let i=0;i<u.length;i+=8192)s+=String.fromCharCode.apply(null,u.subarray(i,i+8192));return btoa(s)};
+const ub=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+async function derive(pw,salt,it){const k=await crypto.subtle.importKey('raw',te.encode(pw),'PBKDF2',false,['deriveKey']);return crypto.subtle.deriveKey({name:'PBKDF2',salt,iterations:it,hash:'SHA-256'},k,{name:'AES-GCM',length:256},false,['encrypt','decrypt'])}
+async function seal(o,k=KEY){const iv=crypto.getRandomValues(new Uint8Array(12));return{iv:b64(iv),ct:b64(await crypto.subtle.encrypt({name:'AES-GCM',iv},k,te.encode(JSON.stringify(o))))}}
+async function unseal(o,k=KEY){return JSON.parse(td.decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:ub(o.iv)},k,ub(o.ct))))}
+const rnd=n=>crypto.getRandomValues(new Uint8Array(n));
+async function sealRaw(bytes,k){const iv=rnd(12);return{iv:b64(iv),ct:b64(await crypto.subtle.encrypt({name:'AES-GCM',iv},k,bytes))}}
+async function openRaw(o,k){return new Uint8Array(await crypto.subtle.decrypt({name:'AES-GCM',iv:ub(o.iv)},k,ub(o.ct)))}
+const importDK=raw=>crypto.subtle.importKey('raw',raw,'AES-GCM',false,['encrypt','decrypt']);
+const normRc=s=>String(s).toUpperCase().replace(/[^A-Z0-9]/g,'');
+function genRc(){const A='ABCDEFGHJKLMNPQRSTUVWXYZ23456789',r=rnd(20);let s='';for(let i=0;i<20;i++){s+=A[r[i]%A.length];if(i%5===4&&i<19)s+='-'}return s}
+const pwRules=p=>[[p.length>=8,'Almeno 8 caratteri'],[/[A-Z]/.test(p),'Una lettera maiuscola'],[/[a-z]/.test(p),'Una lettera minuscola'],[/\d/.test(p),'Un numero'],[/[^A-Za-z0-9]/.test(p),'Un carattere speciale (es. ! ? # @)']];
+function showRules(ul,p,p2){const r=pwRules(p);r.push([p&&p===p2,'Le due password coincidono']);ul.innerHTML=r.map(([ok,t])=>`<li class="${ok?'y':''}">${t}</li>`).join('');return r.every(x=>x[0])&&p!==TEMP}
+
+/* ---------- calcoli ---------- */
+const imp=s=>num(s.imponibile_previdenziale)??num(s.lordo)??0;
+const toFondo=s=>s.tfr_a_fondo_pensione===true||(P.tfrDest==='fondo'&&(!P.tfrFondoDal||s.mese>=P.tfrFondoDal));
+const quota=s=>{const i=imp(s),q=num(s.tfr_quota_mese),u=num(s.retr_utile_tfr);return Math.max(0,(q??(u??i)/13.5)-i*0.005)};
+const sorted=()=>[...S].sort((a,b)=>(a.mese+a.tipo).localeCompare(b.mese+b.tipo));
+const irpef=r=>r<=0?0:Math.min(r,28000)*.23+Math.max(0,Math.min(r,50000)-28000)*.33+Math.max(0,r-50000)*.43;
+const expRate=()=>1.5+0.75*(+P.infl||0);
+const dkey=s=>String(s.datore||'Datore non indicato').toLowerCase().replace(/s\.?\s?r\.?\s?l\.?s?|s\.?\s?p\.?\s?a\.?|s\.?\s?n\.?\s?c\.?|s\.?\s?a\.?\s?s\.?|[^a-z0-9 ]/g,' ').replace(/\s+/g,' ').trim()||'datore non indicato';
+const perc=s=>{const p=num(s.percentuale_part_time);if(p!=null&&p>0&&p<100)return p;if(p==null&&s.part_time===true&&num(P.ptPerc))return num(P.ptPerc);return 100};
+function fbRule(k,s){const a=num(P['fb'+k+'Imp']),d=P['fb'+k+'Dal'],e=P['fb'+k+'Al'],sc=P['fb'+k+'Scope']||'tutti',p=perc(s);
+  if(!a||(d&&s.mese<d)||(e&&s.mese>e)||(sc==='pt'&&p>=100)||(sc==='ft'&&p<100))return null;return{a,mode:P['fb'+k+'Mode']||'fissi'}}
+// soldi davvero ricevuti fuori busta (solo mensilità ordinarie)
+function fbCash(s){if(s.tipo!=='ordinaria')return 0;let t=0;for(const k of[1,2]){const r=fbRule(k,s);if(!r)continue;if(r.mode==='fino'){const n=num(s.netto);if(n!=null)t+=Math.max(0,r.a-n)}else t+=r.a}return t}
+// quota fissa che una tredicesima/quattordicesima regolare avrebbe incluso
+function fbFixed(s){let t=0;for(const k of[1,2]){const r=fbRule(k,s);if(r&&r.mode==='fissi')t+=r.a}return t}
+function teor(s){
+  const i=imp(s),p=perc(s),pt=P.fittizio&&p<100;
+  const ft=pt?(num(P.ftLordo)&&s.tipo==='ordinaria'?Math.max(num(P.ftLordo),i):i*100/p):i;
+  const l=num(s.lordo),n=num(s.netto),ratio=l&&n&&n>0&&l/n<2.2?l/n:1.35;
+  const cash=fbCash(s),cashL=cash*ratio;
+  const regL=s.tipo==='ordinaria'?cashL:fbFixed(s)*ratio;
+  const tR=i+cashL,t=Math.max(ft,i+regL);
+  return{i,p,pt,ft,cash,cashL,tR,t,gap:t-i,gapR:tR-i,nonPag:Math.max(0,ft-tR)};
+}
+const qx=(s,g)=>quota(s)+Math.max(0,g/13.5-g*0.005);
+const quotaT=s=>qx(s,teor(s).gap),quotaR=s=>qx(s,teor(s).gapR);
+
+function annual(field,real){
+  const from=ym(curY-1,curM),list=S.filter(s=>s.mese>=from);
+  if(!list.length)return null;
+  const months=new Set(list.map(s=>s.mese)).size;
+  const sum=list.reduce((a,s)=>a+(field==='fisc'?(num(s.imponibile_fiscale)??imp(s)*.9):real?teor(s).t:imp(s)),0);
+  return sum*Math.max(1,12/months);
+}
+
+function rapporti(){
+  const g={};
+  for(const s of sorted()){const k=dkey(s);(g[k]??={key:k,names:{},list:[]}).list.push(s);g[k].names[s.datore||'Datore non indicato']=(g[k].names[s.datore||'Datore non indicato']||0)+1}
+  return Object.values(g).sort((a,b)=>a.list[0].mese.localeCompare(b.list[0].mese)).map(r=>({...r,nome:Object.entries(r.names).sort((a,b)=>b[1]-a[1])[0][0],first:r.list[0].mese,last:r.list.at(-1).mese,cfg:P.rap?.[r.key]||{}}));
+}
+function rate(y,endY,endM,closed){
+  if(y<endY)return REV[y]??expRate();
+  if(REVP[y]){const r=REVP[y];return closed?r.v*Math.min(endM,r.m)/r.m:r.v}
+  const full=REV[y]??expRate();return full*(closed?endM:Math.max(0,endM-1))/12;
+}
+function calcR(r,carry){
+  const L=r.list;let ay=null,bal=0,ext=0,extR=0,src='',fromCarry=false;
+  if(carry){ay=carry.y-1;bal=carry.bal;ext=carry.ext;extR=carry.extR;src='TFR passato da '+carry.from;fromCarry=true}
+  for(const s of L){const v=num(s.tfr_fondo_31dic);if(v!=null){const y=+s.mese.slice(0,4)-1;if(ay==null||y>=ay){if(fromCarry&&y===ay)continue;ay=y;bal=v;src='busta di '+ml(s.mese);fromCarry=false}}}
+  if(ay==null){ay=+L[0].mese.slice(0,4)-1;src='inizio rapporto'}
+  const fine=r.cfg.fine||'',closed=!!fine;
+  const endY=closed?+fine.slice(0,4):curY,endM=closed?+fine.slice(5,7):curM;
+  let principal=carry?carry.principal:bal,pExt=carry?carry.pExt:0,pExtR=carry?carry.pExtR:0,fondo=0;const years=[];
+  let gapC=0,gapCOld=0,nonPag=0,fbTot=0;
+  const old=ymAdd(nowYM,-60);
+  for(const s of L){const t=teor(s);gapC+=t.gap*.33;if(s.mese<old)gapCOld+=t.gap*.33;nonPag+=t.nonPag;fbTot+=t.cash}
+  for(let y=ay+1;y<=endY;y++){
+    const qs=L.filter(s=>+s.mese.slice(0,4)===y);
+    const rt=fromCarry&&y===ay+1?0:rate(y,endY,endM,closed);
+    let q=0,qT=0,qR=0;
+    for(const s of qs){const v=quota(s);if(toFondo(s)){fondo+=v;continue}q+=v;qT+=quotaT(s)-v;qR+=quotaR(s)-v}
+    const riv=bal*rt/100*.83,rivT=ext*rt/100*.83,rivR=extR*rt/100*.83;
+    years.push({y,start:bal,q,riv,rt,end:bal+q+riv,endT:bal+q+riv+ext+qT+rivT,endR:bal+q+riv+extR+qR+rivR,n:new Set(qs.filter(s=>s.tipo==='ordinaria').map(s=>s.mese)).size,partial:y===endY});
+    bal+=q+riv;ext+=qT+rivT;extR+=qR+rivR;principal+=q;pExt+=qT;pExtR+=qR;
+  }
+  const m0=+r.first.slice(0,4)*12+ +r.first.slice(5,7),m1=closed?endY*12+endM:curY*12+curM;
+  const yrs=Math.max(1,(m1-m0+1)/12)+(carry?carry.yrs:0);
+  return{...r,closed,fine,src,bal,ext,extR,balT:bal+ext,balR:bal+extR,principal,pExt,pExtR,fondo,years,yrs,gapC,gapCOld,nonPag,fbTot,aliq:tfrAliq(principal,yrs),aliqT:tfrAliq(principal+pExt,yrs),aliqR:tfrAliq(principal+pExtR,yrs),endY};
+}
+function tfrAliq(p,yrs){const rif=p/yrs*12;return rif>0?irpef(rif)/rif:0}
+function tfrAll(){
+  const R=rapporti(),out=[];let carry=null;
+  R.forEach((r,i)=>{
+    const tr=r.cfg.trasf!==false&&R[i+1];
+    if(R[i+1]&&!r.cfg.fine)r={...r,cfg:{...r.cfg,fine:ymAdd(R[i+1].first,-1)}};
+    const c=calcR(r,carry);carry=null;
+    c.stato=tr?'trasferito':!c.closed?'in corso':c.cfg.pagato?'pagato':'non pagato';
+    if(tr){carry={y:c.endY,bal:c.bal,ext:c.ext,extR:c.extR,principal:c.principal,pExt:c.pExt,pExtR:c.pExtR,yrs:c.yrs,from:c.nome}}
+    out.push(c)});
+  const due=out.filter(c=>c.stato==='in corso'||c.stato==='non pagato');
+  const sum=f=>due.reduce((a,c)=>a+f(c),0);
