@@ -1,0 +1,131 @@
+    S.push({id:mm+'-ordinaria-'+d,mese:mm,tipo:'ordinaria',datore:d,percentuale_part_time:a?62.5:100,lordo:i,imponibile_previdenziale:i,imponibile_fiscale:i*.9081,netto:Math.round(i*.79),tfr_a_fondo_pensione:false,voci_bonus:[]});
+    if(m===12)S.push({id:mm+'-tredicesima-'+d,mese:mm,tipo:'tredicesima',datore:d,percentuale_part_time:a?62.5:100,lordo:i,imponibile_previdenziale:i,imponibile_fiscale:i*.9081,netto:Math.round(i*.72),tfr_a_fondo_pensione:false,voci_bonus:[]});
+  }
+  fillProfile();render();msg('Dati di esempio: due società con passaggio senza liquidazione, part-time sulla carta con integrazione fino a 1.200 € e poi 250 € a parte. Niente viene salvato.');
+}
+async function exitDemo(){demo=false;$('demo').textContent='Prova con dati di esempio';if(real){S=real.S;P=real.P;real=null}fillProfile();render();msg('')}
+
+/* ---------- accesso ---------- */
+const FORMS=['loginF','signF','forgotF','newpwF','rcF','showRc'];
+function view(id){$('app').hidden=true;$('lock').hidden=false;$('out').hidden=true;FORMS.forEach(f=>$(f).hidden=f!==id);
+  if(id==='signF'){$('sEmail').value=$('sEmail').value||$('lEmail').value||EMAIL;showRules($('sRules'),'','')}
+  if(id==='forgotF')$('fEmail').value=$('lEmail').value||EMAIL;
+  if(id==='newpwF')showRules($('xRules'),'','');
+  if(id==='loginF'&&!$('lEmail').value)$('lEmail').value=EMAIL;
+  const f=$(id).querySelector('input:not([type=checkbox])');setTimeout(()=>f?.focus(),50)}
+const showLock=()=>view('loginF');
+document.querySelectorAll('[data-go]').forEach(b=>b.addEventListener('click',()=>view(b.dataset.go)));
+const PWIDS=['lPw','sPw','sPw2','xPw','xPw2','oPw','nPw','nPw2','rcIn'];
+function lock(why){KEY=null;DKRAW=null;PWTMP=null;VAULT=null;S=[];P=structuredClone(DEF);pending=[];demo=false;real=null;$('review').innerHTML='';$('bTable').innerHTML='';PWIDS.forEach(i=>$(i).value='');view('loginF');$('lMsg').textContent=why||'';stat('Bloccato')}
+async function loadAll(){
+  let bad=0;S=[];
+  const {data,error}=await sb.from('payslips').select('id,data').range(0,9999);if(error)throw error;
+  for(const r of data){try{S.push(await unseal(r.data))}catch{bad++}}
+  P=structuredClone(DEF);if(VAULT.profile){try{P={...structuredClone(DEF),...await unseal(VAULT.profile)}}catch{bad++}}
+  return bad;
+}
+async function enter(){
+  $('lock').hidden=true;$('app').hidden=false;$('out').hidden=false;lastAct=Date.now();PWTMP=null;
+  stat('Apro l\'archivio…');
+  let bad=0;try{bad=await loadAll()}catch{msg('Non riesco a leggere l\'archivio: controlla la connessione e riprova.',1)}
+  fillProfile();render();renderReview();
+  stat(`${USER.email} · ${S.length} cedolini`);
+  if(bad)msg(`${bad} elementi non si sono aperti.`,1);
+}
+async function wrapPw(pw){const salt=rnd(16);VAULT.salt=b64(salt);VAULT.it=ITER;VAULT.wpw=await sealRaw(DKRAW,await derive(pw,salt,ITER))}
+async function saveVault(insert){const row={user_id:USER.id,data:VAULT,updated_at:new Date().toISOString()};const {error}=insert?await sb.from('vault').insert(row):await sb.from('vault').update(row).eq('user_id',USER.id);if(error)throw error}
+// dopo il login: crea o apre la cassaforte
+async function afterAuth(pw){
+  const {data:{user}}=await sb.auth.getUser();USER=user;uid=user.id;db=true;
+  const {data,error}=await sb.from('vault').select('data').eq('user_id',user.id).maybeSingle();if(error)throw error;
+  if(!data){
+    DKRAW=rnd(32);KEY=await importDK(DKRAW);VAULT={v:2};await wrapPw(pw);
+    const rc=genRc(),rsalt=rnd(16);VAULT.rsalt=b64(rsalt);VAULT.wrc=await sealRaw(DKRAW,await derive(normRc(rc),rsalt,ITER));
+    await saveVault(true);
+    $('rcOut').textContent=rc;$('rcOk').checked=false;$('rcGo').disabled=true;view('showRc');return;
+  }
+  VAULT=data.data;
+  try{DKRAW=await openRaw(VAULT.wpw,await derive(pw,ub(VAULT.salt),VAULT.it));KEY=await importDK(DKRAW);await enter()}
+  catch{PWTMP=pw;view('rcF')}
+}
+const authErr=e=>{const m=String(e?.message||e||'');return /invalid login/i.test(m)?'Email o password non corrette.':/not confirmed/i.test(m)?'Devi prima confermare l\'email: apri il link che ti ho mandato.':/already registered/i.test(m)?'Questa email ha già un accesso: usa "Entra".':/password/i.test(m)?'La password non rispetta le regole: '+m:/rate|security purposes/i.test(m)?'Troppi tentativi: riprova tra qualche minuto.':m||'Errore, riprova.'};
+$('loginF').addEventListener('submit',async e=>{
+  e.preventDefault();const m=$('lMsg');
+  if(!sb){m.textContent='Il sito non è ancora collegato al database.';return}
+  if(Date.now()<waitUntil){m.textContent=`Troppi tentativi: riprova tra ${Math.ceil((waitUntil-Date.now())/1000)} secondi.`;return}
+  $('lBtn').disabled=true;m.textContent='Verifico…';
+  const email=$('lEmail').value.trim(),pw=$('lPw').value;
+  try{const {error}=await sb.auth.signInWithPassword({email,password:pw});if(error)throw error;fails=0;$('lPw').value='';m.textContent='';await afterAuth(pw)}
+  catch(err){fails++;if(fails>=5){waitUntil=Date.now()+60000;fails=0}m.textContent=authErr(err);$('lPw').value=''}
+  $('lBtn').disabled=false;
+});
+const chkS=()=>$('sBtn').disabled=!showRules($('sRules'),$('sPw').value,$('sPw2').value);
+$('sPw').addEventListener('input',chkS);$('sPw2').addEventListener('input',chkS);
+$('signF').addEventListener('submit',async e=>{
+  e.preventDefault();const m=$('sMsg');if(!sb){m.textContent='Il sito non è ancora collegato al database.';return}
+  if(!showRules($('sRules'),$('sPw').value,$('sPw2').value))return;
+  $('sBtn').disabled=true;m.textContent='Creo l\'accesso…';
+  const email=$('sEmail').value.trim(),pw=$('sPw').value;
+  try{const {data,error}=await sb.auth.signUp({email,password:pw,options:{emailRedirectTo:location.origin+location.pathname}});if(error)throw error;
+    if(data.session){$('sPw').value=$('sPw2').value='';m.textContent='';await afterAuth(pw)}
+    else{$('sPw').value=$('sPw2').value='';$('lEmail').value=email;view('loginF');$('lMsg').textContent='Ti ho mandato una mail di conferma: aprila, poi torna qui ed entra con email e password.'}}
+  catch(err){m.textContent=authErr(err)}
+  chkS();
+});
+$('forgotF').addEventListener('submit',async e=>{
+  e.preventDefault();const m=$('fMsg');if(!sb)return;
+  try{const {error}=await sb.auth.resetPasswordForEmail($('fEmail').value.trim(),{redirectTo:location.origin+location.pathname});if(error)throw error;m.textContent='Se l\'email è registrata ti arriva un link: aprilo da questo dispositivo.'}catch(err){m.textContent=authErr(err)}
+});
+const chkX=()=>$('xBtn').disabled=!showRules($('xRules'),$('xPw').value,$('xPw2').value);
+$('xPw').addEventListener('input',chkX);$('xPw2').addEventListener('input',chkX);
+$('newpwF').addEventListener('submit',async e=>{
+  e.preventDefault();const m=$('xMsg');if(!showRules($('xRules'),$('xPw').value,$('xPw2').value))return;
+  $('xBtn').disabled=true;const pw=$('xPw').value;
+  try{const {error}=await sb.auth.updateUser({password:pw});if(error)throw error;$('xPw').value=$('xPw2').value='';m.textContent='';history.replaceState(null,'',location.pathname);await afterAuth(pw)}
+  catch(err){m.textContent=authErr(err);chkX()}
+});
+$('rcF').addEventListener('submit',async e=>{
+  e.preventDefault();const m=$('rcMsg');
+  try{DKRAW=await openRaw(VAULT.wrc,await derive(normRc($('rcIn').value),ub(VAULT.rsalt),VAULT.it));KEY=await importDK(DKRAW)}
+  catch{m.textContent='Codice non corretto.';return}
+  try{await wrapPw(PWTMP);await saveVault(false);$('rcIn').value='';m.textContent='';await enter();msg('Archivio sbloccato con il codice di recupero. Da ora basta la nuova password.')}
+  catch{m.textContent='Sbloccato, ma non sono riuscito a salvare: riprova.'}
+});
+$('rcOk').addEventListener('change',()=>$('rcGo').disabled=!$('rcOk').checked);
+$('rcCopy').addEventListener('click',async()=>{try{await navigator.clipboard.writeText($('rcOut').textContent);$('rcCopy').textContent='Copiato'}catch{$('rcCopy').textContent='Copia a mano'}});
+$('rcGo').addEventListener('click',async()=>{$('rcOut').textContent='';await enter();msg('Accesso creato. Ora carica il PDF con le tue buste paga.')});
+$('rBtn').addEventListener('click',async()=>{
+  const m=$('rcMsg');if($('rTxt').value.trim()!=='AZZERA'){m.textContent='Scrivi AZZERA per confermare.';return}
+  try{await sb.from('payslips').delete().eq('user_id',USER.id);await sb.from('vault').delete().eq('user_id',USER.id);$('rTxt').value='';await afterAuth(PWTMP)}catch{m.textContent='Cancellazione non riuscita.'}
+});
+$('out').addEventListener('click',async()=>{lock('Sei uscito.');try{await sb?.auth.signOut()}catch{}});
+const chkN=()=>showRules($('nRules'),$('nPw').value,$('nPw2').value);
+$('nPw').addEventListener('input',chkN);$('nPw2').addEventListener('input',chkN);
+$('cpF').addEventListener('submit',async e=>{
+  e.preventDefault();const m=$('cpMsg');
+  if(demo){m.textContent='Esci prima dall\'esempio.';return}
+  if(!chkN()){m.textContent='La nuova password non rispetta le regole.';return}
+  try{const {error}=await sb.auth.signInWithPassword({email:USER.email,password:$('oPw').value});if(error)throw error}catch{m.textContent='Password attuale non corretta.';return}
+  m.textContent='Cambio la password…';
+  try{const {error}=await sb.auth.updateUser({password:$('nPw').value});if(error)throw error;await wrapPw($('nPw').value);await saveVault(false);['oPw','nPw','nPw2'].forEach(i=>$(i).value='');chkN();m.textContent='Password cambiata.'}
+  catch(err){m.textContent=authErr(err)}
+});
+for(const t of['pointerdown','keydown'])addEventListener(t,()=>lastAct=Date.now(),true);
+setInterval(()=>{if(KEY&&Date.now()-lastAct>15*60000){lock('Bloccato dopo 15 minuti di inattività.');sb?.auth.signOut().catch(()=>{})}},30000);
+
+/* ---------- eventi app ---------- */
+$('file').addEventListener('change',e=>{handle(e.target.files);e.target.value=''});
+const dz=$('drop');
+['dragover','dragenter'].forEach(t=>dz.addEventListener(t,e=>{e.preventDefault();dz.classList.add('on')}));
+['dragleave','drop'].forEach(t=>dz.addEventListener(t,e=>{e.preventDefault();dz.classList.remove('on')}));
+dz.addEventListener('drop',e=>handle(e.dataTransfer.files));
+$('demo').addEventListener('click',()=>demo?exitDemo():loadDemo());
+
+$('review').addEventListener('click',async e=>{
+  const s=e.target.closest('[data-save]'),k=e.target.closest('[data-skip]');
+  if(s){const i=+s.dataset.save;s.disabled=true;if(await save(i)){pending.splice(i,1);renderReview();render();msg('Busta salvata.')}else s.disabled=false}
+  if(k){pending.splice(+k.dataset.skip,1);renderReview()}
+  if(e.target.id==='saveAll'){e.target.disabled=true;const vals=pending.map((_,i)=>readReview(i));pending=vals;let ok=0;for(let i=pending.length-1;i>=0;i--){msg(`Salvo… ${ok+1} di ${vals.length}`);if(await save(i)){pending.splice(i,1);ok++}}renderReview();render();msg(pending.length?`Salvate ${ok}, alcune no: riprova.`:`Salvate ${ok} buste.`,pending.length)}
+});
+$('bTable').addEventListener('click',async e=>{
+  const ed=e.target.closest('[data-edit]');
